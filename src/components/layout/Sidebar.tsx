@@ -118,10 +118,10 @@ function SidebarItem({
 
   const content = (
     <>
-      <NavigationIconView name={item.icon} className="size-[18px] shrink-0" />
+      <NavigationIconView name={item.icon} className="size-[22px] shrink-0" />
       <span
         aria-hidden={collapsed && !drawer}
-        className={`whitespace-nowrap text-[11px] font-medium transition-opacity duration-160 ${
+        className={`whitespace-nowrap text-[13px] font-medium transition-opacity duration-160 ${
           collapsed && !drawer ? "pointer-events-none w-0 opacity-0" : "opacity-100"
         }`}
       >
@@ -139,7 +139,7 @@ function SidebarItem({
           aria-describedby={collapsed && !drawer ? tooltipId : undefined}
           aria-label={collapsed && !drawer ? item.label : undefined}
           onClick={onNavigate}
-          className={`flex h-[30px] w-full items-center gap-2.5 rounded-[10px] px-2.5 whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-purple ${
+          className={`flex h-9 w-full items-center gap-3 rounded-[10px] px-2.5 whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-purple ${
             active
               ? "bg-lavender text-brand-purple"
               : "text-ink/80 hover:bg-blush hover:text-brand-purple"
@@ -199,7 +199,7 @@ function SidebarProfile({
             disabled={loggingOut}
             className="ml-auto grid size-7 place-items-center rounded-full text-ink/60 transition hover:bg-blush hover:text-brand-purple focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-purple"
           >
-            <NavigationIconView name="logout" className="size-[18px]" />
+            <NavigationIconView name="logout" className="size-[22px]" />
           </button>
         )}
       </div>
@@ -438,7 +438,7 @@ export default function Sidebar() {
       <aside
         aria-label="Primary sidebar"
         className={`sticky top-0 hidden h-dvh shrink-0 overflow-hidden border-r border-brand-purple/10 bg-white transition-[width] duration-280 ease-[cubic-bezier(0.22,0.8,0.3,1)] motion-reduce:transition-none lg:block ${
-          collapsed ? "w-[72px]" : "w-[180px]"
+          collapsed ? "w-[72px]" : "w-[210px]"
         }`}
       >
         <SidebarContent

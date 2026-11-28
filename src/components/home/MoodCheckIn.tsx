@@ -140,7 +140,7 @@ export default function MoodCheckIn({
                     : "border-[#eadcf4] bg-white text-ink/75 hover:border-brand-pink/50 hover:bg-blush"
                 }`}
               >
-                <CheckInMoodIcon mood={mood} className={`shrink-0 ${compact ? "size-4" : "size-5"}`} />
+                <CheckInMoodIcon mood={mood} className={`shrink-0 ${compact ? "size-5" : "size-6"}`} />
                 {CHECKIN_MOOD_LABELS[mood]}
                 {mood === "other" && (
                   <SparkleIcon className={`shrink-0 text-brand-pink ${compact ? "size-3" : "size-3.5"}`} />

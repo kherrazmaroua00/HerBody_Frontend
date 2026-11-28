@@ -44,7 +44,7 @@ export default function CheckInMoodIcon({ mood, className = "size-5" }: {
       break;
     case "gratitude":
       return (
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
           <path d="M12 20s-7-4.2-7-9a3.7 3.7 0 0 1 7-1.6A3.7 3.7 0 0 1 19 11c0 4.8-7 9-7 9Z" />
           <path d="M12 2v2M4.2 4.2l1.4 1.4M19.8 4.2l-1.4 1.4" />
         </svg>
@@ -54,14 +54,14 @@ export default function CheckInMoodIcon({ mood, className = "size-5" }: {
       break;
     case "injustice":
       return (
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
           <path d="M12 4v15M8 20h8M5 7h14M12 4l-7 3m7-3 7 3M5 7l-3 6h6L5 7Zm14 0-3 6h6l-3-6Z" />
           <path d="M2 13c.4 1.4 1.4 2 3 2s2.6-.6 3-2m8 0c.4 1.4 1.4 2 3 2s2.6-.6 3-2" />
         </svg>
       );
     case "other":
       return (
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
           <circle cx="12" cy="12" r="8.5" />
           <path d="M12 8v8M8 12h8" />
         </svg>
@@ -69,7 +69,7 @@ export default function CheckInMoodIcon({ mood, className = "size-5" }: {
   }
 
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
       {face}
       {expression}
     </svg>

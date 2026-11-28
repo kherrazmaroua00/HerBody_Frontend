@@ -21,9 +21,9 @@ export default function AppPageHeading({
       </p>
       <div className={`flex items-center ${compact ? "mt-1 gap-2" : "mt-2 gap-3"}`}>
         <span className={`grid shrink-0 place-items-center bg-lavender/70 text-brand-purple ${
-          compact ? "size-9 rounded-xl" : "size-11 rounded-2xl"
+          compact ? "size-11 rounded-xl" : "size-12 rounded-2xl"
         }`}>
-          <NavigationIconView name={icon} className="size-5" />
+          <NavigationIconView name={icon} className={compact ? "size-6" : "size-7"} />
         </span>
         <div>
           <h1 className={`font-bold tracking-tight text-brand-purple ${

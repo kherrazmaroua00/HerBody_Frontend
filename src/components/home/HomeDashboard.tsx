@@ -145,8 +145,8 @@ export default function HomeDashboard() {
       <section className="mt-3 grid gap-3 md:grid-cols-3" aria-label="Your health overview">
         <article className="flex min-h-[160px] flex-col rounded-3xl border border-[#eadcf4] bg-white p-4 shadow-[0_3px_12px_rgba(80,43,108,0.04)]">
           <div className="flex items-center justify-between">
-            <span className="grid size-9 place-items-center rounded-full bg-lavender/60 text-brand-purple">
-              <NavigationIconView name="cycle" className="size-4" />
+            <span className="grid size-11 place-items-center rounded-full bg-lavender/60 text-brand-purple">
+              <NavigationIconView name="cycle" className="size-[22px]" />
             </span>
             <span className="text-[11px] font-semibold text-brand-pink">Cycle health</span>
           </div>
@@ -164,8 +164,8 @@ export default function HomeDashboard() {
 
         <article className="flex min-h-[160px] flex-col rounded-3xl border border-[#eadcf4] bg-white p-4 shadow-[0_3px_12px_rgba(80,43,108,0.04)]">
           <div className="flex items-center justify-between">
-            <span className="grid size-9 place-items-center rounded-full bg-lavender/60 text-brand-purple">
-              <NavigationIconView name="checkin" className="size-4" />
+            <span className="grid size-11 place-items-center rounded-full bg-lavender/60 text-brand-purple">
+              <NavigationIconView name="checkin" className="size-[22px]" />
             </span>
             <span className="text-[11px] font-semibold text-ink/50">Your wellbeing</span>
           </div>
@@ -183,8 +183,8 @@ export default function HomeDashboard() {
 
         <article className="flex min-h-[160px] flex-col rounded-3xl border border-[#eadcf4] bg-white p-4 shadow-[0_3px_12px_rgba(80,43,108,0.04)]">
           <div className="flex items-center justify-between">
-            <span className="grid size-9 place-items-center rounded-full bg-lavender/60 text-brand-purple">
-              <NavigationIconView name="documents" className="size-4" />
+            <span className="grid size-11 place-items-center rounded-full bg-lavender/60 text-brand-purple">
+              <NavigationIconView name="documents" className="size-[22px]" />
             </span>
             <span className="text-[11px] font-semibold text-ink/50">Your records</span>
           </div>
