@@ -2,8 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import QuranNotificationsSetting from "@/components/settings/QuranNotificationsSetting";
 import AppPageHeading from "@/components/ui/AppPageHeading";
 import { clearAccessToken } from "@/lib/api/auth";
+import { disablePushOnSignOut } from "@/lib/api/web-push";
+import { clearStoredVerses } from "@/lib/quran-verses";
 import {
   resetPreferences,
   setReduceMotion,
@@ -33,6 +36,7 @@ const getServerValue = () => "";
 
 const SECTIONS = [
   { id: "profile", label: "Profile" },
+  { id: "notifications", label: "Notifications" },
   { id: "display", label: "Display" },
   { id: "calendar", label: "Calendar" },
   { id: "privacy", label: "Privacy & data" },
@@ -146,8 +150,11 @@ export default function SettingsPage() {
     setProfileMessage("Your display name has been saved.");
   }
 
-  function signOut() {
+  async function signOut() {
     setSigningOut(true);
+    // Stop this device from receiving the account's reminders, then forget them.
+    await disablePushOnSignOut();
+    await clearStoredVerses();
     clearAccessToken();
     sessionStorage.removeItem("herbody_user_name");
     sessionStorage.removeItem("herbody_user_email");
@@ -231,6 +238,10 @@ export default function SettingsPage() {
             </form>
           </Card>
 
+          <Card id="notifications" title="Notifications" description="Gentle reminders, only if you turn them on.">
+            <QuranNotificationsSetting />
+          </Card>
+
           <Card id="display" title="Display" description="Saved on this device and applied right away.">
             <Row title="Compact sidebar" description="Show only icons in the sidebar on large screens.">
               <Toggle label="Compact sidebar" checked={sidebarCollapsed} onChange={setSidebarCollapsed} />
@@ -278,7 +289,7 @@ export default function SettingsPage() {
               )}
             </Row>
             <Row title="Sign out" description="Sign out of HerBody on this device.">
-              <button type="button" disabled={signingOut} onClick={signOut} className={`${secondaryButton} disabled:opacity-50`}>
+              <button type="button" disabled={signingOut} onClick={() => void signOut()} className={`${secondaryButton} disabled:opacity-50`}>
                 {signingOut ? "Signing out…" : "Sign out"}
               </button>
             </Row>

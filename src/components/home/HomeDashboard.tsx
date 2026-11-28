@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Suspense, useState, useSyncExternalStore } from "react";
 import MoodCheckIn from "@/components/home/MoodCheckIn";
+import QuranVerseCard from "@/components/home/QuranVerseCard";
 import { NavigationIconView } from "@/components/icons/NavigationIcons";
 import { ORGANS } from "@/lib/organs";
 import type { OrganId } from "@/types/organ";
@@ -62,6 +63,8 @@ export default function HomeDashboard() {
           Know your body. Understand your health. Own your journey.
         </p>
       </header>
+
+      <QuranVerseCard className="mb-3" />
 
       <div className="grid gap-3 lg:grid-cols-[1.55fr_1fr]">
         <section className="grid min-h-[310px] overflow-hidden rounded-3xl border border-[#eadcf4] bg-[linear-gradient(120deg,#f7edff,#f0e2fb)] shadow-[0_3px_12px_rgba(80,43,108,0.04)] md:grid-cols-[0.92fr_1.08fr]">

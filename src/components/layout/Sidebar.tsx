@@ -12,6 +12,8 @@ import {
 } from "react";
 import { NavigationIconView } from "@/components/icons/NavigationIcons";
 import { clearAccessToken } from "@/lib/api/auth";
+import { disablePushOnSignOut } from "@/lib/api/web-push";
+import { clearStoredVerses } from "@/lib/quran-verses";
 import { NAVIGATION, type NavigationItem } from "@/lib/navigation";
 import { SIDEBAR_COLLAPSED_KEY } from "@/lib/preferences";
 
@@ -167,6 +169,9 @@ function SidebarProfile({
 
   async function logout() {
     setLoggingOut(true);
+    // Stop this device from receiving the account's reminders, then forget them.
+    await disablePushOnSignOut();
+    await clearStoredVerses();
     clearAccessToken();
     sessionStorage.removeItem("herbody_user_name");
     sessionStorage.removeItem("herbody_user_email");
