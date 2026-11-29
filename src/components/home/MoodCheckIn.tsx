@@ -55,6 +55,8 @@ export default function MoodCheckIn({
       setAlreadyCheckedIn(true);
       setSuccess("Your check-in is saved. You can review it in your history.");
       onCreated?.();
+      // Lets other parts of the page (e.g. the verse card) refresh.
+      window.dispatchEvent(new Event("herbody-checkin-created"));
     } catch (requestError) {
       if (
         requestError instanceof Error &&

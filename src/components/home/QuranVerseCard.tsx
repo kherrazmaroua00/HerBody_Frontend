@@ -2,9 +2,12 @@
 
 import { Amiri } from "next/font/google";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import CheckInMoodIcon, { CHECKIN_MOOD_LABELS } from "@/components/home/CheckInMoodIcon";
+import { getDailyCheckins, type DailyCheckin } from "@/lib/api/check-ins";
+import { getLatestQuranicVerse } from "@/lib/api/quranic";
 import { getPushState, type PushState } from "@/lib/api/web-push";
-import { useLatestVerse } from "@/lib/quran-verses";
+import { useLatestVerse, type QuranVerse } from "@/lib/quran-verses";
 
 const amiri = Amiri({ subsets: ["arabic", "latin"], weight: ["400", "700"] });
 
@@ -18,6 +21,43 @@ function receivedLabel(value: string): string {
   return `Received ${new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric" }).format(date)}`;
 }
 
+/** "today", "yesterday" or "November 28" for a YYYY-MM-DD check-in date. */
+function checkinDayLabel(value: string): string {
+  const day = value.slice(0, 10);
+  const now = new Date();
+  const iso = (date: Date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  if (day === iso(now)) return "today";
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (day === iso(yesterday)) return "yesterday";
+  const date = new Date(`${day}T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? day
+    : `on ${new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric" }).format(date)}`;
+}
+
+function latestCheckin(checkins: DailyCheckin[]): DailyCheckin | null {
+  return (
+    [...checkins].sort((a, b) =>
+      (b.checkinDate + (b.createdAt ?? "")).localeCompare(a.checkinDate + (a.createdAt ?? "")),
+    )[0] ?? null
+  );
+}
+
+/**
+ * The newest of the verse the backend chose (GET /api/quranic/latest) and the
+ * verse received by push on this device. `undefined` while still loading.
+ */
+function newestVerse(
+  fromServer: QuranVerse | null | undefined,
+  fromPush: QuranVerse | null | undefined,
+): QuranVerse | null | undefined {
+  const known = [fromServer, fromPush].filter((item): item is QuranVerse => Boolean(item));
+  if (known.length === 0) return fromServer === undefined || fromPush === undefined ? undefined : null;
+  return known.sort((a, b) => (Date.parse(b.receivedAt) || 0) - (Date.parse(a.receivedAt) || 0))[0];
+}
+
 function Sparkle({ className }: { className?: string }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -26,10 +66,30 @@ function Sparkle({ className }: { className?: string }) {
   );
 }
 
-/** The latest Quranic verse received by notification on this device. */
+/** The verse chosen for the latest check-in (from the backend, or received by push). */
 export default function QuranVerseCard({ className = "" }: { className?: string }) {
-  const verse = useLatestVerse();
+  const pushVerse = useLatestVerse();
+  const [serverVerse, setServerVerse] = useState<QuranVerse | null | undefined>(undefined);
+  const verse = newestVerse(serverVerse, pushVerse);
   const [pushState, setPushState] = useState<PushState | null>(null);
+  const [checkin, setCheckin] = useState<DailyCheckin | null>(null);
+
+  // The mood of the latest check-in (shown first) and the verse chosen for it.
+  const loadCheckin = useCallback(async () => {
+    const [checkins, latest] = await Promise.all([
+      getDailyCheckins().catch(() => null),
+      getLatestQuranicVerse(),
+    ]);
+    if (checkins) setCheckin(latestCheckin(checkins));
+    setServerVerse(latest?.verse ?? null);
+  }, []);
+
+  useEffect(() => {
+    void Promise.resolve().then(loadCheckin);
+    const onCreated = () => void loadCheckin();
+    window.addEventListener("herbody-checkin-created", onCreated);
+    return () => window.removeEventListener("herbody-checkin-created", onCreated);
+  }, [loadCheckin]);
 
   useEffect(() => {
     let active = true;
@@ -56,6 +116,21 @@ export default function QuranVerseCard({ className = "" }: { className?: string 
         </span>
         {verse && <span className="text-[11px] text-white/55">{receivedLabel(verse.receivedAt)}</span>}
       </div>
+
+      {checkin && (
+        <div className="relative mx-auto mt-5 flex w-fit max-w-full flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-full border border-white/10 bg-white/[0.06] py-1.5 pl-1.5 pr-4 text-sm text-white/85">
+          <span className="grid size-8 place-items-center rounded-full bg-[#f4b3cb]/20 text-[#f4b3cb]">
+            <CheckInMoodIcon mood={checkin.mood} className="size-5" />
+          </span>
+          <span>
+            You felt{" "}
+            <b className="font-semibold text-white">
+              {checkin.mood === "other" ? "something in your own words" : CHECKIN_MOOD_LABELS[checkin.mood].toLowerCase()}
+            </b>{" "}
+            {checkinDayLabel(checkin.checkinDate)}
+          </span>
+        </div>
+      )}
 
       {verse === undefined ? (
         <div className="relative mx-auto mt-6 flex max-w-xl flex-col items-center gap-3" role="status" aria-label="Loading your reminder">
