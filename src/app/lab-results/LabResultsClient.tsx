@@ -145,6 +145,8 @@ interface BodyMarker {
   organKey: string;
   /** Organ mesh the marker points to; null when the biomarker has no organ in the model. */
   organ: ModelOrgan | null;
+  /** Body system area for results with no organ in the model (from their category). */
+  zone: SystemZoneKey | null;
   measurement: LabMeasurement;
   anchor: Vec3;
   position: Vec3;
@@ -182,6 +184,47 @@ const CLUSTER_CENTERS: Record<ModelOrgan, Vec3[]> = {
   uterus: [[0, 0.295, 0.1]],
 };
 
+/**
+ * Body systems for results that have no organ in the 3D model, placed on the
+ * area of the body they relate to (by lab category). Labels name a system,
+ * not an organ, so no false organ link is implied.
+ */
+type SystemZoneKey =
+  | "blood" | "metabolism" | "heart-vessels" | "liver" | "kidneys"
+  | "electrolytes" | "hormones" | "immune" | "vitamins" | "minerals";
+
+const SYSTEM_ZONES: Record<SystemZoneKey, { label: string; center: Vec3 }> = {
+  blood: { label: "Blood", center: [-0.205, 0.58, 0.05] },
+  electrolytes: { label: "Electrolytes", center: [0.205, 0.58, 0.05] },
+  "heart-vessels": { label: "Heart & vessels", center: [-0.055, 0.735, 0.12] },
+  immune: { label: "Immune system", center: [0, 0.575, 0.13] },
+  liver: { label: "Liver", center: [-0.075, 0.52, 0.1] },
+  kidneys: { label: "Kidneys", center: [0.075, 0.5, 0.09] },
+  metabolism: { label: "Metabolism", center: [0, 0.43, 0.11] },
+  hormones: { label: "Hormones", center: [0, 0.915, 0.09] },
+  vitamins: { label: "Vitamins", center: [-0.06, 0.2, 0.07] },
+  minerals: { label: "Minerals", center: [0.06, 0.2, 0.07] },
+};
+
+const CATEGORY_ZONES: Record<string, SystemZoneKey> = {
+  blood_count: "blood",
+  hematology: "blood",
+  metabolic: "metabolism",
+  lipid: "heart-vessels",
+  liver: "liver",
+  kidney: "kidneys",
+  electrolyte: "electrolytes",
+  hormone: "hormones",
+  inflammation: "immune",
+  vitamin: "vitamins",
+  mineral: "minerals",
+};
+
+function zoneOf(measurement: LabMeasurement): SystemZoneKey | null {
+  const category = measurement.category?.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return category && Object.hasOwn(CATEGORY_ZONES, category) ? CATEGORY_ZONES[category] : null;
+}
+
 /** Small ring around a cluster center (one marker sits on the center). */
 function ringOffset(index: number, count: number): [number, number] {
   if (count <= 1) return [0, 0];
@@ -198,16 +241,23 @@ function ringOffset(index: number, count: number): [number, number] {
 function layoutMarkers(groups: OrganGroup[]): BodyMarker[] {
   const onOrgans: BodyMarker[] = [];
   const unlinked: Omit<BodyMarker, "position">[] = [];
+  const byZone = new Map<SystemZoneKey, { organKey: string; measurement: LabMeasurement }[]>();
 
   for (const group of groups) {
     const organ = toModelOrgan(group.organKey);
     const items = latestPerBiomarker(group.measurements);
     if (!organ) {
       for (const measurement of items) {
+        const zone = zoneOf(measurement);
+        if (zone) {
+          byZone.set(zone, [...(byZone.get(zone) ?? []), { organKey: group.organKey, measurement }]);
+          continue;
+        }
         unlinked.push({
           key: `${group.organKey}:${measurement.biomarkerId}`,
           organKey: group.organKey,
           organ: null,
+          zone: null,
           measurement,
           anchor: [0, FREE_HEIGHTS[stableIndex(measurement.biomarkerId, FREE_HEIGHTS.length)], 0],
         });
@@ -223,10 +273,28 @@ function layoutMarkers(groups: OrganGroup[]): BodyMarker[] {
           key: `${group.organKey}:${measurement.biomarkerId}`,
           organKey: group.organKey,
           organ,
+          zone: null,
           measurement,
           anchor: MODEL_ANCHORS[organ],
           position: [center[0] + dx, center[1] + dy, center[2]],
         });
+      });
+    });
+  }
+
+  // Results with no organ but a known category sit on their body system area.
+  for (const [zone, entries] of byZone) {
+    const center = SYSTEM_ZONES[zone].center;
+    entries.forEach(({ organKey, measurement }, i) => {
+      const [dx, dy] = ringOffset(i, entries.length);
+      onOrgans.push({
+        key: `${organKey}:${measurement.biomarkerId}`,
+        organKey,
+        organ: null,
+        zone,
+        measurement,
+        anchor: center,
+        position: [center[0] + dx, center[1] + dy, center[2]],
       });
     });
   }
@@ -702,8 +770,8 @@ function Marker({
   const group = useRef<THREE.Group>(null);
   const hovered = useRef(false);
   const tone = flagTone(marker.measurement);
-  // Markers on an organ are a bit bigger so they stand out on the body.
-  const radius = markerRadius(marker.measurement) * (marker.organ ? 1.2 : 1);
+  // Markers on the body (organ or system area) are a bit bigger so they stand out.
+  const radius = markerRadius(marker.measurement) * (marker.organ || marker.zone ? 1.2 : 1);
   const opacity = dimmed ? 0.12 : faded ? 0.3 : 1;
   const phase = marker.position[1] * 20 + marker.position[0] * 7;
 
@@ -757,6 +825,54 @@ function Marker({
   );
 }
 
+/** Soft glowing area on the body for a system's results (pulses gently when one is critical). */
+function ZoneAura({ center, halo, tone, size, dim, reducedMotion }: {
+  center: Vec3;
+  halo: THREE.Texture;
+  tone: StatusTone;
+  size: number;
+  dim: boolean;
+  reducedMotion: boolean;
+}) {
+  const sprite = useRef<THREE.Sprite>(null);
+  useFrame(({ clock }) => {
+    const node = sprite.current;
+    if (!node) return;
+    const breathing = reducedMotion ? 1 : 1 + Math.sin(clock.elapsedTime * (tone === "out" ? 2 : 1.1)) * (tone === "out" ? 0.12 : 0.05);
+    node.scale.set(size * breathing, size * breathing, 1);
+  });
+  return (
+    <sprite ref={sprite} position={[center[0], center[1], center[2] - 0.01]} scale={[size, size, 1]} raycast={() => null} renderOrder={18}>
+      <spriteMaterial map={halo} transparent opacity={dim ? 0.12 : 0.55} depthWrite={false} depthTest={false} />
+    </sprite>
+  );
+}
+
+/** Small clickable label floating beside an organ or a body system. */
+function BodyLabel({ position, tone, text, active, dim, onClick }: {
+  position: Vec3;
+  tone: StatusTone;
+  text: string;
+  active: boolean;
+  dim: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Html position={position} center zIndexRange={[10, 0]}>
+      <button
+        type="button"
+        onClick={onClick}
+        className={`flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-[#3b2a4f] shadow-sm backdrop-blur transition hover:bg-white ${
+          active ? "border-[#e75a97]" : "border-white/80"
+        } ${dim ? "opacity-40" : ""}`}
+      >
+        <i className="inline-block size-2 rounded-full" style={{ background: TONES[tone].color }} />
+        {text}
+      </button>
+    </Html>
+  );
+}
+
 /** Orbit controls plus the animated front/back switch and the reset. */
 function CameraRig({ flips, resets }: { flips: number; resets: number }) {
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
@@ -795,7 +911,7 @@ function CameraRig({ flips, resets }: { flips: number; resets: number }) {
 
 function LabBodyViewer({
   markers, selectedOrgan, selectedOrganKey, selectedBiomarkerId, dimmedBiomarkerIds, flips, resets,
-  onSelectOrgan, onSelectMarker, onHover,
+  onSelectOrgan, onSelectSystem, onSelectMarker, onHover,
 }: {
   markers: BodyMarker[];
   selectedOrgan: ModelOrgan | null;
@@ -806,6 +922,8 @@ function LabBodyViewer({
   flips: number;
   resets: number;
   onSelectOrgan: (organ: ModelOrgan) => void;
+  /** Selects the group holding results with no organ (opens its list). */
+  onSelectSystem: (organKey: string) => void;
   onSelectMarker: (marker: BodyMarker) => void;
   onHover: (hover: MarkerHover | null) => void;
 }) {
@@ -837,6 +955,22 @@ function LabBodyViewer({
     () => Object.fromEntries(organs.map(({ organ, tone }) => [organ, tone])) as OrganTones,
     [organs],
   );
+  // Per body system (results with no organ but a known category).
+  const zones = useMemo(() => {
+    const byZone = new Map<SystemZoneKey, { organKey: string; measurements: LabMeasurement[] }>();
+    for (const marker of markers) {
+      if (!marker.zone) continue;
+      const entry = byZone.get(marker.zone) ?? { organKey: marker.organKey, measurements: [] };
+      entry.measurements.push(marker.measurement);
+      byZone.set(marker.zone, entry);
+    }
+    return [...byZone.entries()].map(([zone, { organKey, measurements }]) => ({
+      zone,
+      organKey,
+      tone: worstFlagTone(measurements),
+      count: measurements.length,
+    }));
+  }, [markers]);
 
   return (
     <Canvas
@@ -855,18 +989,40 @@ function LabBodyViewer({
         {organs.map(({ organ, tone, count }) => {
           const center = CLUSTER_CENTERS[organ][CLUSTER_CENTERS[organ].length - 1];
           return (
-            <Html key={organ} position={[center[0] + 0.1, center[1] + 0.035, center[2]]} zIndexRange={[10, 0]}>
-              <button
-                type="button"
-                onClick={() => onSelectOrgan(organ)}
-                className={`flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-[#3b2a4f] shadow-sm backdrop-blur transition hover:bg-white ${
-                  selectedOrgan === organ ? "border-[#e75a97]" : "border-white/80"
-                } ${selectedOrgan && selectedOrgan !== organ ? "opacity-40" : ""}`}
-              >
-                <i className="inline-block size-2 rounded-full" style={{ background: TONES[tone].color }} />
-                {MODEL_ORGAN_LABELS[organ]} · {count}
-              </button>
-            </Html>
+            <BodyLabel
+              key={organ}
+              position={[center[0] + 0.13, center[1] + 0.035, center[2]]}
+              tone={tone}
+              text={`${MODEL_ORGAN_LABELS[organ]} · ${count}`}
+              active={selectedOrgan === organ}
+              dim={selectedOrgan !== null && selectedOrgan !== organ}
+              onClick={() => onSelectOrgan(organ)}
+            />
+          );
+        })}
+        {zones.map(({ zone, organKey, tone, count }) => {
+          const { label, center } = SYSTEM_ZONES[zone];
+          const side = center[0] < 0 ? -1 : 1;
+          const dim = selectedOrganKey !== null && selectedOrganKey !== organKey;
+          return (
+            <group key={zone}>
+              <ZoneAura
+                center={center}
+                halo={halos[tone]}
+                tone={tone}
+                size={0.11 + Math.min(count, 6) * 0.012}
+                dim={dim}
+                reducedMotion={reducedMotion}
+              />
+              <BodyLabel
+                position={[center[0] + side * (Math.abs(center[0]) > 0.15 ? 0.11 : 0.15), center[1] + 0.045, center[2]]}
+                tone={tone}
+                text={`${label} · ${count}`}
+                active={false}
+                dim={dim}
+                onClick={() => onSelectSystem(organKey)}
+              />
+            </group>
           );
         })}
         {markers.map((marker) => (
@@ -998,6 +1154,7 @@ function BodyStage({
             flips={flips}
             resets={resets}
             onSelectOrgan={onSelectModelOrgan}
+            onSelectSystem={(organKey) => onSelectOrgan(organKey)}
             onSelectMarker={onSelectMarker}
             onHover={setHover}
           />
@@ -1393,7 +1550,8 @@ function LabSidebar({
           </li>
         ))}
         <li>Larger spheres are farther from the interval. Size is not severity.</li>
-        <li>Spheres on an organ are its results, and the organ glows in the colour of its most serious one. Spheres beside the body have no linked organ.</li>
+        <li>Spheres on an organ are its results, and the organ glows in the colour of its most serious one.</li>
+        <li>Results without an organ are grouped by body system (Blood, Metabolism…), shown as a glowing area. Spheres beside the body have no category.</li>
       </ul>
 
       <p className="text-[10.5px] leading-[1.4] text-[var(--hb-muted)]">

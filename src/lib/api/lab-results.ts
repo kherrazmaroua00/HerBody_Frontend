@@ -394,6 +394,17 @@ const STATUS_TONES: Record<string, StatusTone> = {
   high: "out", low: "out", abnormal: "out", critical: "out", out_of_range: "out", outside_range: "out",
   outside_interval: "out", above_range: "out", below_range: "out", above_reference: "out",
   below_reference: "out", elevated: "out", decreased: "out", critical_high: "out", critical_low: "out",
+  // Words the HerBody backend sends (laboratory results: within / below / above the reference range).
+  within: "normal", below: "out", above: "out",
+};
+
+/** Clearer wording for short status words. */
+const STATUS_LABELS: Record<string, string> = {
+  within: "Within range",
+  below: "Below range",
+  above: "Above range",
+  high: "High",
+  low: "Low",
 };
 
 const UNKNOWN_STATUS: ResultStatus = { tone: "unknown", label: "No status" };
@@ -403,10 +414,12 @@ function toStatus(value: unknown): ResultStatus | null {
   const text = asString(raw);
   if (!text?.trim()) return null;
   const key = text.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  // "unknown" means the backend couldn't compare: let the interval fallback decide.
+  if (key === "unknown" || key === "none") return null;
   const words = key.replace(/_/g, " ");
   return {
     tone: Object.hasOwn(STATUS_TONES, key) ? STATUS_TONES[key] : "unknown",
-    label: words.charAt(0).toUpperCase() + words.slice(1),
+    label: STATUS_LABELS[key] ?? words.charAt(0).toUpperCase() + words.slice(1),
   };
 }
 
