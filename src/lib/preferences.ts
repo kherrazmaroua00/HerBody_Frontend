@@ -19,6 +19,7 @@ export type WeekStart = 0 | 1;
 const KEYS = {
   weekStartsOn: "herbody:week-starts-on",
   reduceMotion: "herbody:reduce-motion",
+  personalizeAi: "herbody:personalize-ai",
 } as const;
 
 function read(key: string): string | null {
@@ -52,10 +53,13 @@ function subscribe(callback: () => void): () => void {
 
 export const getWeekStartsOn = (): WeekStart => (read(KEYS.weekStartsOn) === "1" ? 1 : 0);
 export const getReduceMotion = (): boolean => read(KEYS.reduceMotion) === "true";
+/** On by default: the AI companion may use her name and confirmed lab results. */
+export const getPersonalizeAi = (): boolean => read(KEYS.personalizeAi) !== "false";
 export const getSidebarCollapsed = (): boolean => read(SIDEBAR_COLLAPSED_KEY) === "true";
 
 export const setWeekStartsOn = (value: WeekStart) => write(KEYS.weekStartsOn, String(value));
 export const setReduceMotion = (value: boolean) => write(KEYS.reduceMotion, String(value));
+export const setPersonalizeAi = (value: boolean) => write(KEYS.personalizeAi, String(value));
 export const setSidebarCollapsed = (value: boolean) => write(SIDEBAR_COLLAPSED_KEY, String(value), SIDEBAR_EVENT);
 
 /** Removes every saved preference on this device (sign-in is not affected). */
@@ -77,6 +81,10 @@ export function useWeekStartsOn(): WeekStart {
 
 export function useReduceMotion(): boolean {
   return useSyncExternalStore(subscribe, getReduceMotion, () => false);
+}
+
+export function usePersonalizeAi(): boolean {
+  return useSyncExternalStore(subscribe, getPersonalizeAi, () => true);
 }
 
 export function useSidebarCollapsed(): boolean {

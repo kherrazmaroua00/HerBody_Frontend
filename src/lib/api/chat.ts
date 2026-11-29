@@ -1,4 +1,5 @@
 import type { OrganId } from "@/types/organ";
+import { getPersonalizeAi } from "@/lib/preferences";
 import type { ChatMessage, ConversationSummary } from "@/types/chat";
 import { clearAccessToken, getAccessToken } from "@/lib/api/auth";
 
@@ -358,6 +359,8 @@ export async function sendChatMessage(
         question: scopeQuestionToOrgan(organId, question),
         organId,
         ...(conversationId ? { conversationId } : {}),
+        // Settings → AI companion: use her name and confirmed lab results.
+        personalize: getPersonalizeAi(),
       }),
       signal: combined.signal,
     });

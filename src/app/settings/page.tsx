@@ -9,9 +9,11 @@ import { disablePushOnSignOut } from "@/lib/api/web-push";
 import { clearStoredVerses } from "@/lib/quran-verses";
 import {
   resetPreferences,
+  setPersonalizeAi,
   setReduceMotion,
   setSidebarCollapsed,
   setWeekStartsOn,
+  usePersonalizeAi,
   useReduceMotion,
   useSidebarCollapsed,
   useWeekStartsOn,
@@ -37,6 +39,7 @@ const getServerValue = () => "";
 const SECTIONS = [
   { id: "profile", label: "Profile" },
   { id: "notifications", label: "Notifications" },
+  { id: "ai-companion", label: "AI companion" },
   { id: "display", label: "Display" },
   { id: "calendar", label: "Calendar" },
   { id: "privacy", label: "Privacy & data" },
@@ -133,6 +136,7 @@ export default function SettingsPage() {
 
   const sidebarCollapsed = useSidebarCollapsed();
   const reduceMotion = useReduceMotion();
+  const personalizeAi = usePersonalizeAi();
   const weekStartsOn = useWeekStartsOn();
 
   const [confirmReset, setConfirmReset] = useState(false);
@@ -240,6 +244,15 @@ export default function SettingsPage() {
 
           <Card id="notifications" title="Notifications" description="Gentle reminders, only if you turn them on.">
             <QuranNotificationsSetting />
+          </Card>
+
+          <Card id="ai-companion" title="AI companion" description="How your organ companions talk to you.">
+            <Row
+              title="Personalize my AI companion"
+              description="Lets the companion call you by your first name and refer to your own confirmed lab results when they relate to your question. When off, it uses no personal data."
+            >
+              <Toggle label="Personalize my AI companion" checked={personalizeAi} onChange={setPersonalizeAi} />
+            </Row>
           </Card>
 
           <Card id="display" title="Display" description="Saved on this device and applied right away.">

@@ -14,7 +14,8 @@ import { NavigationIconView } from "@/components/icons/NavigationIcons";
 import { clearAccessToken } from "@/lib/api/auth";
 import { disablePushOnSignOut } from "@/lib/api/web-push";
 import { clearStoredVerses } from "@/lib/quran-verses";
-import { NAVIGATION, type NavigationItem } from "@/lib/navigation";
+import { ADMIN_NAVIGATION_ITEM, NAVIGATION, type NavigationItem } from "@/lib/navigation";
+import { useIsAdmin } from "@/lib/api/admin";
 import { SIDEBAR_COLLAPSED_KEY } from "@/lib/preferences";
 
 const SIDEBAR_PREF_KEY = SIDEBAR_COLLAPSED_KEY;
@@ -223,6 +224,7 @@ function SidebarContent({
     "Health Journey": true,
   });
   const groups = ["Healthy Life", "Health Journey"] as const;
+  const isAdmin = useIsAdmin();
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-white">
@@ -339,6 +341,9 @@ function SidebarContent({
         })}
 
         <ul className="mt-auto pt-2">
+          {isAdmin && (
+            <SidebarItem item={ADMIN_NAVIGATION_ITEM} collapsed={collapsed} drawer={drawer} onNavigate={onNavigate} />
+          )}
           {NAVIGATION.filter((item) => item.label === "Settings").map((item) => (
             <SidebarItem key={item.label} item={item} collapsed={collapsed} drawer={drawer} onNavigate={onNavigate} />
           ))}

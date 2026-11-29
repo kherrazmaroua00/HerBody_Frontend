@@ -6,6 +6,7 @@ export type NavigationIcon =
   | "documents"
   | "labs"
   | "settings"
+  | "admin"
   | "logout";
 
 export type NavigationGroup = "Healthy Life" | "Health Journey";
@@ -15,6 +16,13 @@ export type NavigationItem = {
   href: string;
   icon: NavigationIcon;
   group?: NavigationGroup;
+};
+
+/** Shown in the sidebar only to administrators. */
+export const ADMIN_NAVIGATION_ITEM: NavigationItem = {
+  label: "Medical resources",
+  href: "/admin",
+  icon: "admin",
 };
 
 export const NAVIGATION: NavigationItem[] = [
