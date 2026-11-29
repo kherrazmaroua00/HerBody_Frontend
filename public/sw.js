@@ -99,9 +99,14 @@ self.addEventListener("push", (event) => {
 
     // The lock-screen text never mentions mood, cycle or health details.
     const title = verse.title || "HerBody · A moment for you";
-    const lines = [verse.translation || verse.body, verse.reference].filter(Boolean);
+    // Arabic verse first, then the English translation and the reference.
+    const english = [verse.translation || verse.body, verse.reference && `(${verse.reference})`]
+      .filter(Boolean)
+      .join(" ");
+    const lines = [verse.arabicText, english].filter(Boolean);
     await self.registration.showNotification(title, {
-      body: lines.join(" — ") || "A new reminder is waiting for you in HerBody.",
+      body: lines.join("\n") || "A new reminder is waiting for you in HerBody.",
+      dir: "auto",
       icon: "/herbody_logo.png",
       badge: "/herbody_logo.png",
       tag: "herbody-quran",
