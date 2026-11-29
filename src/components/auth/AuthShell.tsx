@@ -25,10 +25,7 @@ export default function AuthShell({
           <Link href="/healthy-life">
             <span aria-hidden="true">◌</span> Explore Anonymously
           </Link>
-          <Link href={mode === "login" ? "/health-journey" : "/login"}>
-            <span aria-hidden="true">←</span>
-            {mode === "login" ? "Return Home" : "Sign in"}
-          </Link>
+         
         </div>
       </header>
       <div className="auth-content">{children}</div>
