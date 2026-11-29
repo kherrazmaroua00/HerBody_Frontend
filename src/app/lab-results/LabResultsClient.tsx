@@ -325,11 +325,15 @@ function layoutMarkers(groups: OrganGroup[]): BodyMarker[] {
 }
 
 /**
- * Sphere colour comes from the laboratory critical flag sent by the backend:
- * true = red, false = green, not provided = grey.
+ * Sphere colour, red / green / grey:
+ * red = outside the reference range or flagged critical by the laboratory,
+ * green = within the range, grey = no status or range to compare with.
  */
-function flagTone({ criticalFlag }: LabMeasurement): StatusTone {
-  return criticalFlag === true ? "out" : criticalFlag === false ? "normal" : "unknown";
+function sphereTone({ criticalFlag, status }: LabMeasurement): StatusTone {
+  if (criticalFlag === true || status.tone === "out") return "out";
+  if (status.tone === "watch") return "out";
+  if (status.tone === "normal") return "normal";
+  return "unknown";
 }
 
 function flagLabel({ criticalFlag }: LabMeasurement): string {
@@ -337,14 +341,14 @@ function flagLabel({ criticalFlag }: LabMeasurement): string {
 }
 
 const FLAG_LEGEND: { tone: StatusTone; label: string }[] = [
-  { tone: "out", label: "Critical (laboratory flag)" },
-  { tone: "normal", label: "Not critical" },
-  { tone: "unknown", label: "Flag not provided" },
+  { tone: "out", label: "Outside the range or critical" },
+  { tone: "normal", label: "Within the range" },
+  { tone: "unknown", label: "No status available" },
 ];
 
 /** Most urgent sphere colour among an organ's latest measurements. */
 function worstFlagTone(measurements: LabMeasurement[]): StatusTone {
-  const tones = new Set(measurements.map(flagTone));
+  const tones = new Set(measurements.map(sphereTone));
   return TONE_ORDER.find((tone) => tones.has(tone)) ?? "unknown";
 }
 
@@ -769,7 +773,7 @@ function Marker({
 }) {
   const group = useRef<THREE.Group>(null);
   const hovered = useRef(false);
-  const tone = flagTone(marker.measurement);
+  const tone = sphereTone(marker.measurement);
   // Markers on the body (organ or system area) are a bit bigger so they stand out.
   const radius = markerRadius(marker.measurement) * (marker.organ || marker.zone ? 1.2 : 1);
   const opacity = dimmed ? 0.12 : faded ? 0.3 : 1;
@@ -1029,7 +1033,7 @@ function LabBodyViewer({
           <Marker
             key={marker.key}
             marker={marker}
-            halo={halos[flagTone(marker.measurement)]}
+            halo={halos[sphereTone(marker.measurement)]}
             selected={marker.measurement.biomarkerId === selectedBiomarkerId}
             dimmed={dimmedBiomarkerIds.has(marker.measurement.biomarkerId)}
             faded={selectedOrganKey !== null && marker.organKey !== selectedOrganKey}
@@ -1127,7 +1131,7 @@ function BodyStage({
       <div className="mt-3 flex flex-wrap justify-center gap-1.5">
         {markers.map((marker) => (
           <button key={marker.key} type="button" onClick={() => onSelectMarker(marker)} className={chipClass()}
-            style={{ borderColor: TONES[flagTone(marker.measurement)].color }}>
+            style={{ borderColor: TONES[sphereTone(marker.measurement)].color }}>
             {marker.measurement.biomarkerName} · {flagLabel(marker.measurement)}
           </button>
         ))}
@@ -1172,7 +1176,7 @@ function BodyStage({
           <br />
           {hover.marker.measurement.valueText} {hover.marker.measurement.unit} · {hover.marker.measurement.status.label}
           <br />
-          <span style={{ color: TONES[flagTone(hover.marker.measurement)].color }}>● </span>{flagLabel(hover.marker.measurement)}
+          <span style={{ color: TONES[sphereTone(hover.marker.measurement)].color }}>● </span>{flagLabel(hover.marker.measurement)}
         </div>
       )}
 
@@ -1389,7 +1393,7 @@ function BiomarkerCard({
       <p className={row}>Latest measurement: <b>{formatDate(latest.measuredAt)}</b></p>
       <p className={row}>
         Laboratory critical flag:{" "}
-        <b style={{ color: latest.criticalFlag === null ? undefined : TONES[flagTone(latest)].color }}>
+        <b style={{ color: latest.criticalFlag === null ? undefined : TONES[latest.criticalFlag ? "out" : "normal"].color }}>
           {latest.criticalFlag === true ? "Yes" : latest.criticalFlag === false ? "No" : "Not provided"}
         </b>
       </p>
@@ -1538,7 +1542,7 @@ function LabSidebar({
           <li key={tone}>
             <i className="mr-2 inline-block size-2.5 rounded-full" style={{ background: TONES[tone].color }} />
             {label}
-            {latest ? ` (${latest.filter((item) => flagTone(item) === tone).length})` : ""}
+            {latest ? ` (${latest.filter((item) => sphereTone(item) === tone).length})` : ""}
           </li>
         ))}
         <li className="mt-1 font-medium text-[var(--hb-text)]">Status badges</li>
