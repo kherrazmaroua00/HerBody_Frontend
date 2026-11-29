@@ -33,6 +33,8 @@ export default function MoodCheckIn({
   const [success, setSuccess] = useState("");
   const [error, setError] = useState("");
   const [alreadyCheckedIn, setAlreadyCheckedIn] = useState(false);
+  /** The AI couldn't detect her mood from "Other": ask her to pick one. */
+  const [needsChoice, setNeedsChoice] = useState("");
 
   async function saveCheckIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -46,10 +48,17 @@ export default function MoodCheckIn({
     setError("");
     setSuccess("");
     try {
-      await createDailyCheckin({
+      const result = await createDailyCheckin({
         mood: selectedMood,
         ...(note.trim() ? { note: note.trim() } : {}),
       });
+      if (result.needsUserInput) {
+        // Nothing was saved: keep her description as a note and let her choose.
+        setSelectedMood(null);
+        setNeedsChoice(result.message);
+        return;
+      }
+      setNeedsChoice("");
       setSelectedMood(null);
       setNote("");
       setAlreadyCheckedIn(true);
@@ -120,7 +129,19 @@ export default function MoodCheckIn({
       </div>
 
       <form className="mt-4" onSubmit={saveCheckIn}>
-        <div className={`grid grid-cols-2 sm:grid-cols-3 ${compact ? "gap-1.5" : "gap-2"}`} role="group" aria-label="Choose your mood">
+        {needsChoice && (
+          <p
+            role="status"
+            className={`mb-2.5 rounded-xl border border-brand-pink/25 bg-brand-pink/10 px-3 py-2 font-medium text-brand-purple ${compact ? "text-[11px] leading-4" : "text-xs leading-5"}`}
+          >
+            {needsChoice} Your description stays as your note.
+          </p>
+        )}
+        <div
+          className={`grid grid-cols-2 sm:grid-cols-3 ${compact ? "gap-1.5" : "gap-2"} ${needsChoice ? "rounded-2xl ring-2 ring-brand-pink/40 ring-offset-4" : ""}`}
+          role="group"
+          aria-label="Choose your mood"
+        >
           {DAILY_CHECKIN_MOODS.map((mood) => {
             const active = selectedMood === mood;
             return (
@@ -133,6 +154,7 @@ export default function MoodCheckIn({
                   setSelectedMood(mood);
                   setError("");
                   setSuccess("");
+                  if (mood !== "other") setNeedsChoice("");
                 }}
                 className={`inline-flex items-center justify-center gap-2 rounded-xl border px-2.5 font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-purple disabled:cursor-not-allowed disabled:opacity-60 ${
                   compact ? "min-h-9 text-xs" : "min-h-10 px-3 text-sm"

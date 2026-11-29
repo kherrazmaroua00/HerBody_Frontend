@@ -165,9 +165,17 @@ function readCheckin(payload: unknown): DailyCheckin {
   return checkin;
 }
 
+/**
+ * For mood "other", the backend detects the mood from the note. When it is
+ * unsure, nothing is saved and she must choose a mood (needsUserInput).
+ */
+export type CreateDailyCheckinResult =
+  | { needsUserInput: false }
+  | { needsUserInput: true; message: string };
+
 export async function createDailyCheckin(
   input: CreateDailyCheckinInput,
-): Promise<void> {
+): Promise<CreateDailyCheckinResult> {
   const response = await authorizedRequest("/api/check-ins", {
     method: "POST",
     body: JSON.stringify({
@@ -176,6 +184,19 @@ export async function createDailyCheckin(
     }),
   });
   await ensureSuccess(response);
+  if (response.status === 200) {
+    const payload: unknown = await response.json().catch(() => null);
+    if (isRecord(payload) && payload.status === "needs_user_input") {
+      return {
+        needsUserInput: true,
+        message:
+          typeof payload.message === "string" && payload.message.trim()
+            ? payload.message
+            : "We couldn't tell how you feel from your description. Please choose your mood.",
+      };
+    }
+  }
+  return { needsUserInput: false };
 }
 
 export async function getDailyCheckins(): Promise<DailyCheckin[]> {

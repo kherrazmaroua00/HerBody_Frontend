@@ -1,6 +1,6 @@
 "use client";
 
-import { Line, OrbitControls, useGLTF } from "@react-three/drei";
+import { Html, OrbitControls, useGLTF } from "@react-three/drei";
 import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Poppins } from "next/font/google";
 import Link from "next/link";
@@ -170,29 +170,70 @@ const SPACING = 0.085;
 const PER_COLUMN = 10;
 
 /**
- * Places one marker per biomarker beside the body, alternating left and right,
- * close to the height of its organ and without overlap. Biomarkers whose organ is
- * not in the model (or unknown) get a stable height along the body instead.
+ * Where each organ's biomarkers sit: just in front of the organ so they show
+ * through the translucent skin. Paired organs get one cluster per side.
+ */
+const CLUSTER_CENTERS: Record<ModelOrgan, Vec3[]> = {
+  brain: [[0, 1.0, 0.1]],
+  thyroid: [[0, 0.835, 0.075]],
+  heart: [[0.03, 0.7, 0.11]],
+  breasts: [[-0.07, 0.635, 0.15], [0.07, 0.635, 0.15]],
+  ovaries: [[-0.075, 0.335, 0.09], [0.075, 0.335, 0.09]],
+  uterus: [[0, 0.295, 0.1]],
+};
+
+/** Small ring around a cluster center (one marker sits on the center). */
+function ringOffset(index: number, count: number): [number, number] {
+  if (count <= 1) return [0, 0];
+  const radius = Math.min(0.03 + (count - 2) * 0.006, 0.07);
+  const angle = (index / count) * Math.PI * 2 - Math.PI / 2;
+  return [Math.cos(angle) * radius, Math.sin(angle) * radius];
+}
+
+/**
+ * Biomarkers linked to an organ of the model sit on that organ, in a small
+ * ring. Biomarkers with no organ in the model (or unknown) stay beside the
+ * body at a stable height, alternating left and right, without overlap.
  */
 function layoutMarkers(groups: OrganGroup[]): BodyMarker[] {
-  const entries = groups
-    .flatMap((group) => {
-      const organ = toModelOrgan(group.organKey);
-      return latestPerBiomarker(group.measurements).map((measurement) => ({
-        key: `${group.organKey}:${measurement.biomarkerId}`,
-        organKey: group.organKey,
-        organ,
-        measurement,
-        anchor: organ
-          ? MODEL_ANCHORS[organ]
-          : ([0, FREE_HEIGHTS[stableIndex(measurement.biomarkerId, FREE_HEIGHTS.length)], 0] as Vec3),
-      }));
-    })
-    .sort((a, b) => b.anchor[1] - a.anchor[1] || a.key.localeCompare(b.key));
+  const onOrgans: BodyMarker[] = [];
+  const unlinked: Omit<BodyMarker, "position">[] = [];
 
-  const sides = [entries.filter((_, i) => i % 2 === 0), entries.filter((_, i) => i % 2 === 1)];
+  for (const group of groups) {
+    const organ = toModelOrgan(group.organKey);
+    const items = latestPerBiomarker(group.measurements);
+    if (!organ) {
+      for (const measurement of items) {
+        unlinked.push({
+          key: `${group.organKey}:${measurement.biomarkerId}`,
+          organKey: group.organKey,
+          organ: null,
+          measurement,
+          anchor: [0, FREE_HEIGHTS[stableIndex(measurement.biomarkerId, FREE_HEIGHTS.length)], 0],
+        });
+      }
+      continue;
+    }
+    const centers = CLUSTER_CENTERS[organ];
+    centers.forEach((center, centerIndex) => {
+      const share = items.filter((_, i) => i % centers.length === centerIndex);
+      share.forEach((measurement, i) => {
+        const [dx, dy] = ringOffset(i, share.length);
+        onOrgans.push({
+          key: `${group.organKey}:${measurement.biomarkerId}`,
+          organKey: group.organKey,
+          organ,
+          measurement,
+          anchor: MODEL_ANCHORS[organ],
+          position: [center[0] + dx, center[1] + dy, center[2]],
+        });
+      });
+    });
+  }
 
-  return sides.flatMap((side, sideIndex) => {
+  unlinked.sort((a, b) => b.anchor[1] - a.anchor[1] || a.key.localeCompare(b.key));
+  const sides = [unlinked.filter((_, i) => i % 2 === 0), unlinked.filter((_, i) => i % 2 === 1)];
+  const beside = sides.flatMap((side, sideIndex) => {
     const direction = sideIndex === 0 ? -1 : 1;
     const markers: BodyMarker[] = [];
     for (let start = 0; start < side.length; start += PER_COLUMN) {
@@ -211,6 +252,8 @@ function layoutMarkers(groups: OrganGroup[]): BodyMarker[] {
     }
     return markers;
   });
+
+  return [...onOrgans, ...beside];
 }
 
 /**
@@ -552,27 +595,56 @@ function buildBody(source: THREE.Object3D) {
 }
 
 const SELECTED_GLOW = new THREE.Color(0xe75a97);
+const TONE_GLOW: Record<StatusTone, THREE.Color> = {
+  out: new THREE.Color(0xe0405e),
+  watch: new THREE.Color(0xe8862a),
+  normal: new THREE.Color(0x3fbf86),
+  unknown: new THREE.Color(0x9d95ab),
+};
 
-/** Eases organ materials toward the selected/unselected look (Three.js objects, mutated per frame). */
-function animateOrgans(organs: OrganMaterial[], selectedOrgan: ModelOrgan | null, delta: number, elapsed: number) {
+type OrganTones = Partial<Record<ModelOrgan, StatusTone>>;
+
+/**
+ * Eases organ materials toward their look (Three.js objects, mutated per frame):
+ * the selected organ glows pink; an organ with results glows in the colour of
+ * its most serious result (critical ones pulse); others keep their colour.
+ */
+function animateOrgans(
+  organs: OrganMaterial[],
+  selectedOrgan: ModelOrgan | null,
+  tones: OrganTones,
+  delta: number,
+  elapsed: number,
+) {
   const ease = 1 - Math.exp(-delta * 8);
   const pulse = 0.75 + Math.sin(elapsed * 3) * 0.25;
   for (const { organ, material, opacity, emissive } of organs) {
     const selected = organ === selectedOrgan;
+    const tone = tones[organ];
     material.opacity += ((selectedOrgan && !selected ? opacity * 0.3 : opacity) - material.opacity) * ease;
-    material.emissive.lerp(selected ? SELECTED_GLOW : emissive, ease);
-    material.emissiveIntensity = selected ? pulse : 1;
+    material.emissive.lerp(selected ? SELECTED_GLOW : tone ? TONE_GLOW[tone] : emissive, ease);
+    material.emissiveIntensity = selected
+      ? pulse
+      : tone === "out" ? 0.9 + pulse * 0.6 : tone === "normal" ? 1.1 : tone ? 0.7 : 1;
   }
 }
 
-function BodyModel({ selectedOrgan, onSelectOrgan }: { selectedOrgan: ModelOrgan | null; onSelectOrgan: (organ: ModelOrgan) => void }) {
+function BodyModel({
+  selectedOrgan,
+  organTones,
+  onSelectOrgan,
+}: {
+  selectedOrgan: ModelOrgan | null;
+  organTones: OrganTones;
+  onSelectOrgan: (organ: ModelOrgan) => void;
+}) {
   const { scene } = useGLTF(MODEL_URL, false);
   const body = useMemo(() => buildBody(scene), [scene]);
 
   // Geometries belong to the useGLTF cache; only the materials created here are ours.
   useEffect(() => () => body.owned.forEach((material) => material.dispose()), [body]);
 
-  useFrame(({ clock }, delta) => animateOrgans(body.organs, selectedOrgan, delta, clock.elapsedTime));
+  useFrame(({ clock }, delta) => animateOrgans(body.organs, selectedOrgan, organTones, delta, clock.elapsedTime));
 
   return (
     <primitive
@@ -630,7 +702,8 @@ function Marker({
   const group = useRef<THREE.Group>(null);
   const hovered = useRef(false);
   const tone = flagTone(marker.measurement);
-  const radius = markerRadius(marker.measurement);
+  // Markers on an organ are a bit bigger so they stand out on the body.
+  const radius = markerRadius(marker.measurement) * (marker.organ ? 1.2 : 1);
   const opacity = dimmed ? 0.12 : faded ? 0.3 : 1;
   const phase = marker.position[1] * 20 + marker.position[0] * 7;
 
@@ -656,12 +729,9 @@ function Marker({
 
   return (
     <>
-      {marker.organ && (
-        <Line points={[marker.anchor, marker.position]} color={TONES[tone].color} lineWidth={1} transparent
-          opacity={selected ? 0.9 : opacity * 0.3} />
-      )}
       <group ref={group} position={marker.position}>
         <mesh
+          renderOrder={20}
           onPointerMove={move}
           onPointerOut={(event) => {
             hovered.current = false;
@@ -675,11 +745,12 @@ function Marker({
           }}
         >
           <sphereGeometry args={[radius, 32, 24]} />
-          <meshStandardMaterial color={TONES[tone].color} emissive={TONES[tone].glow} emissiveIntensity={0.45}
-            roughness={0.25} metalness={0.1} transparent opacity={opacity} />
+          {/* Drawn over the body so results on an organ are always visible. */}
+          <meshStandardMaterial color={TONES[tone].color} emissive={TONES[tone].glow} emissiveIntensity={0.55}
+            roughness={0.25} metalness={0.1} transparent opacity={opacity} depthTest={false} />
         </mesh>
-        <sprite scale={[radius * 4.5, radius * 4.5, 1]} raycast={() => null}>
-          <spriteMaterial map={halo} transparent opacity={opacity * (selected ? 0.85 : 0.5)} depthWrite={false} />
+        <sprite scale={[radius * 4.5, radius * 4.5, 1]} raycast={() => null} renderOrder={19}>
+          <spriteMaterial map={halo} transparent opacity={opacity * (selected ? 0.85 : 0.55)} depthWrite={false} depthTest={false} />
         </sprite>
       </group>
     </>
@@ -749,6 +820,24 @@ function LabBodyViewer({
   );
   useEffect(() => () => Object.values(halos).forEach((texture) => texture.dispose()), [halos]);
 
+  // Per organ: colour of its most serious result, and its results (for the label).
+  const organs = useMemo(() => {
+    const byOrgan = new Map<ModelOrgan, LabMeasurement[]>();
+    for (const marker of markers) {
+      if (!marker.organ) continue;
+      byOrgan.set(marker.organ, [...(byOrgan.get(marker.organ) ?? []), marker.measurement]);
+    }
+    return [...byOrgan.entries()].map(([organ, measurements]) => ({
+      organ,
+      tone: worstFlagTone(measurements),
+      count: measurements.length,
+    }));
+  }, [markers]);
+  const organTones = useMemo(
+    () => Object.fromEntries(organs.map(({ organ, tone }) => [organ, tone])) as OrganTones,
+    [organs],
+  );
+
   return (
     <Canvas
       camera={{ position: HOME_POSITION, fov: 38, near: 0.05, far: 20 }}
@@ -762,7 +851,24 @@ function LabBodyViewer({
       <directionalLight position={[2, 4, 5]} intensity={1.4} />
       <directionalLight position={[-3, 1, -3]} intensity={0.8} color="#e75a97" />
       <Suspense fallback={null}>
-        <BodyModel selectedOrgan={selectedOrgan} onSelectOrgan={onSelectOrgan} />
+        <BodyModel selectedOrgan={selectedOrgan} organTones={organTones} onSelectOrgan={onSelectOrgan} />
+        {organs.map(({ organ, tone, count }) => {
+          const center = CLUSTER_CENTERS[organ][CLUSTER_CENTERS[organ].length - 1];
+          return (
+            <Html key={organ} position={[center[0] + 0.1, center[1] + 0.035, center[2]]} zIndexRange={[10, 0]}>
+              <button
+                type="button"
+                onClick={() => onSelectOrgan(organ)}
+                className={`flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-[#3b2a4f] shadow-sm backdrop-blur transition hover:bg-white ${
+                  selectedOrgan === organ ? "border-[#e75a97]" : "border-white/80"
+                } ${selectedOrgan && selectedOrgan !== organ ? "opacity-40" : ""}`}
+              >
+                <i className="inline-block size-2 rounded-full" style={{ background: TONES[tone].color }} />
+                {MODEL_ORGAN_LABELS[organ]} · {count}
+              </button>
+            </Html>
+          );
+        })}
         {markers.map((marker) => (
           <Marker
             key={marker.key}
@@ -1287,7 +1393,7 @@ function LabSidebar({
           </li>
         ))}
         <li>Larger spheres are farther from the interval. Size is not severity.</li>
-        <li>A line links a sphere to its organ. Spheres without a line have no linked organ; their place on the body has no meaning.</li>
+        <li>Spheres on an organ are its results, and the organ glows in the colour of its most serious one. Spheres beside the body have no linked organ.</li>
       </ul>
 
       <p className="text-[10.5px] leading-[1.4] text-[var(--hb-muted)]">
