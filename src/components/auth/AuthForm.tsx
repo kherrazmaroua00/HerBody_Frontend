@@ -4,8 +4,13 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
-import { login, register } from "@/lib/api/auth";
+import { FormEvent, useEffect, useState } from "react";
+import {
+  login,
+  register,
+  verifyEmail,
+  resendVerificationOtp,
+} from "@/lib/api/auth";
 
 type FormMode = "login" | "register" | "verify" | "forgot" | "reset";
 
@@ -21,8 +26,9 @@ const config: Record<FormMode, { title: string; subtitle: string }> = {
       "Create your confidential account and start exploring your personalized anatomical journey.",
   },
   verify: {
-    title: "Email verification unavailable",
-    subtitle: "Email verification is not connected to the backend yet.",
+    title: "Verify your email address.",
+    subtitle:
+      "Enter the six-digit verification code we sent to your email address.",
   },
   forgot: {
     title: "Password recovery unavailable",
@@ -41,15 +47,31 @@ export default function AuthForm({ mode }: { mode: FormMode }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [otp, setOtp] = useState("");
 
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
+  // Recover the email used during registration.
+  useEffect(() => {
+    if (mode === "verify") {
+      const pendingEmail = sessionStorage.getItem(
+        "herbody_pending_email",
+      );
+
+      if (pendingEmail) {
+        setEmail(pendingEmail);
+      }
+    }
+  }, [mode]);
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
+    setSuccess("");
 
     if (password.length < 12) {
       setError("Password must contain at least 12 characters.");
@@ -78,6 +100,7 @@ export default function AuthForm({ mode }: { mode: FormMode }) {
   async function submitRegistration(event: FormEvent) {
     event.preventDefault();
     setError("");
+    setSuccess("");
 
     if (!fullName.trim()) {
       setError("Please enter your full name.");
@@ -97,14 +120,82 @@ export default function AuthForm({ mode }: { mode: FormMode }) {
     setLoading(true);
 
     try {
-      await register(fullName.trim(), email.trim(), password);
+      const normalizedEmail = email.trim();
 
-      router.push("/login?registered=true");
+      await register(fullName.trim(), normalizedEmail, password);
+
+      sessionStorage.setItem(
+        "herbody_pending_email",
+        normalizedEmail,
+      );
+
+      router.push("/verify-email");
     } catch (caught) {
       setError(
         caught instanceof Error
           ? caught.message
           : "Unable to create your account.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function submitVerification(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    setSuccess("");
+
+    if (!email) {
+      setError("Registration email not found. Please register again.");
+      return;
+    }
+
+    if (!/^\d{6}$/.test(otp)) {
+      setError("Please enter a valid six-digit verification code.");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      await verifyEmail(email, otp);
+
+      sessionStorage.removeItem("herbody_pending_email");
+
+      router.push("/login?verified=true");
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Unable to verify your email.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleResendOtp() {
+    setError("");
+    setSuccess("");
+
+    if (!email) {
+      setError("Registration email not found. Please register again.");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      await resendVerificationOtp(email);
+
+      setSuccess("A new verification code has been sent to your email.");
+      setOtp("");
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Unable to resend the verification code.",
       );
     } finally {
       setLoading(false);
@@ -128,7 +219,7 @@ export default function AuthForm({ mode }: { mode: FormMode }) {
 
       <p className="form-subtitle">{content.subtitle}</p>
 
-      {mode === "login" || isRegister ? (
+      {(mode === "login" || isRegister) && (
         <>
           <form onSubmit={isRegister ? submitRegistration : submit}>
             {isRegister && (
@@ -142,7 +233,9 @@ export default function AuthForm({ mode }: { mode: FormMode }) {
                     required
                     type="text"
                     value={fullName}
-                    onChange={(event) => setFullName(event.target.value)}
+                    onChange={(event) =>
+                      setFullName(event.target.value)
+                    }
                     autoComplete="name"
                     placeholder="Sarah Ahmed"
                   />
@@ -230,7 +323,9 @@ export default function AuthForm({ mode }: { mode: FormMode }) {
                     showPassword ? "Hide password" : "Show password"
                   }
                   aria-pressed={showPassword}
-                  onClick={() => setShowPassword((visible) => !visible)}
+                  onClick={() =>
+                    setShowPassword((visible) => !visible)
+                  }
                 >
                   <svg
                     aria-hidden="true"
@@ -315,11 +410,91 @@ export default function AuthForm({ mode }: { mode: FormMode }) {
             )}
           </p>
         </>
-      ) : (
-        <p className="switch-text" role="status">
-          <Link href="/login">← Back to sign in</Link>
-        </p>
       )}
+
+      {mode === "verify" && (
+        <>
+          <form onSubmit={submitVerification}>
+            <label>
+              <span className="auth-field-heading">
+                <span>Email Address</span>
+              </span>
+
+              <span className="auth-input-wrap">
+                <input
+                  type="email"
+                  value={email}
+                  readOnly
+                  placeholder="Your registration email"
+                />
+              </span>
+            </label>
+
+            <label>
+              <span className="auth-field-heading">
+                <span>Verification Code</span>
+              </span>
+
+              <span className="auth-input-wrap">
+                <input
+                  required
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  pattern="[0-9]{6}"
+                  value={otp}
+                  onChange={(event) =>
+                    setOtp(
+                      event.target.value.replace(/\D/g, "").slice(0, 6),
+                    )
+                  }
+                  placeholder="Enter 6-digit code"
+                />
+              </span>
+            </label>
+
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+
+            {success && (
+              <p className="switch-text" role="status">
+                {success}
+              </p>
+            )}
+
+            <button
+              className="primary-button"
+              disabled={loading || !email}
+            >
+              {loading ? "Verifying…" : "Verify My Email →"}
+            </button>
+          </form>
+
+          <p className="switch-text">
+            Didn't receive the code?{" "}
+            <button
+              type="button"
+              className="field-link"
+              disabled={loading || !email}
+              onClick={handleResendOtp}
+            >
+              Resend OTP
+            </button>
+          </p>
+        </>
+      )}
+
+      {mode !== "login" &&
+        mode !== "register" &&
+        mode !== "verify" && (
+          <p className="switch-text" role="status">
+            <Link href="/login">← Back to sign in</Link>
+          </p>
+        )}
     </section>
   );
 }
