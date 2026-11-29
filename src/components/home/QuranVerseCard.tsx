@@ -4,6 +4,7 @@ import { Amiri } from "next/font/google";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import CheckInMoodIcon, { CHECKIN_MOOD_LABELS } from "@/components/home/CheckInMoodIcon";
+import QuranVerseHistoryButton from "@/components/home/QuranVerseHistory";
 import { getDailyCheckins, type DailyCheckin } from "@/lib/api/check-ins";
 import { getLatestQuranicVerse } from "@/lib/api/quranic";
 import { getPushState, type PushState } from "@/lib/api/web-push";
@@ -114,7 +115,10 @@ export default function QuranVerseCard({ className = "" }: { className?: string 
           <Sparkle className="size-3" />
           A moment for you
         </span>
-        {verse && <span className="text-[11px] text-white/55">{receivedLabel(verse.receivedAt)}</span>}
+        <div className="flex items-center gap-3">
+          {verse && <span className="hidden text-[11px] text-white/55 sm:inline">{receivedLabel(verse.receivedAt)}</span>}
+          <QuranVerseHistoryButton />
+        </div>
       </div>
 
       {checkin && (
