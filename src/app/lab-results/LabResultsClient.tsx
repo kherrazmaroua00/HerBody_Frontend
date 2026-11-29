@@ -1677,6 +1677,8 @@ function CandidateRow({
   const [busy, setBusy] = useState<Action | null>(null);
   const [rejecting, setRejecting] = useState(false);
   const [error, setError] = useState("");
+  /** Set when Confirm opened the form because something required was missing. */
+  const [confirmAfterSave, setConfirmAfterSave] = useState(false);
   const pending = candidate.state === "pending";
   // Compared with the range printed on the same report (candidates carry no backend status).
   const status = statusFromInterval(candidate.valueNumeric, candidate.referenceLow, candidate.referenceHigh);
@@ -1689,6 +1691,7 @@ function CandidateRow({
       await onChanged(action);
       setDraft(null);
       setRejecting(false);
+      setConfirmAfterSave(false);
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -1704,7 +1707,37 @@ function CandidateRow({
       setError(result.error);
       return;
     }
+    if (confirmAfterSave) {
+      // Save the missing details, then confirm in one step.
+      void run("confirm", async () => {
+        await updateCandidate(documentId, candidate.id, result.edit);
+        await confirmCandidate(documentId, candidate.id);
+      });
+      return;
+    }
     void run("save", () => updateCandidate(documentId, candidate.id, result.edit));
+  }
+
+  /** The backend needs a date and a category before a value can be confirmed. */
+  function confirm() {
+    const missing = !candidate.measuredAt
+      ? "Add the date of the analysis (Measured at), then confirm."
+      : !candidate.category
+        ? "Choose a category for this value, then confirm."
+        : "";
+    if (missing) {
+      setDraft(toDraft(candidate));
+      setConfirmAfterSave(true);
+      setError(missing);
+      return;
+    }
+    void run("confirm", () => confirmCandidate(documentId, candidate.id));
+  }
+
+  function cancelEdit() {
+    setDraft(null);
+    setConfirmAfterSave(false);
+    setError("");
   }
 
   if (draft) {
@@ -1722,6 +1755,7 @@ function CandidateRow({
                     required={field.required}
                     maxLength={field.maxLength}
                     inputMode={field.decimal ? "decimal" : undefined}
+                    autoFocus={confirmAfterSave && field.name === "measuredAt" && !draft.measuredAt}
                     onChange={(event) => setDraft({ ...draft, [field.name]: event.target.value })}
                     className={`${inputClass} mt-1`}
                   />
@@ -1743,9 +1777,9 @@ function CandidateRow({
             </div>
             <div className="mt-3 flex gap-2">
               <button type="submit" disabled={busy !== null} className={chipClass(true)}>
-                {busy === "save" ? "Saving…" : "Save changes"}
+                {busy === "save" ? "Saving…" : busy === "confirm" ? "Confirming…" : confirmAfterSave ? "Save and confirm" : "Save changes"}
               </button>
-              <button type="button" disabled={busy !== null} onClick={() => { setDraft(null); setError(""); }} className={chipClass()}>
+              <button type="button" disabled={busy !== null} onClick={cancelEdit} className={chipClass()}>
                 Cancel
               </button>
             </div>
@@ -1791,10 +1825,10 @@ function CandidateRow({
               ) : (
                 <>
                   <button type="button" disabled={busy !== null} className={smallButton(true)}
-                    onClick={() => void run("confirm", () => confirmCandidate(documentId, candidate.id))}>
+                    onClick={confirm}>
                     {busy === "confirm" ? "Confirming…" : "Confirm"}
                   </button>
-                  <button type="button" disabled={busy !== null} onClick={() => { setDraft(toDraft(candidate)); setError(""); }}
+                  <button type="button" disabled={busy !== null} onClick={() => { setDraft(toDraft(candidate)); setConfirmAfterSave(false); setError(""); }}
                     className={smallButton()}>
                     Edit
                   </button>
